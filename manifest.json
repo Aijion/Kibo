@@ -1,0 +1,17 @@
+{
+  "short_name": "Contabilidad",
+  "name": "Control Financiero Premium",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2953/2953363.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "./index.html",
+  "background_color": "#090d16",
+  "theme-color": "#090d16",
+  "display": "standalone",
+  "orientation": "portrait"
+}

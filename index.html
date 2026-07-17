@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kibo — Finanzas Personales</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Chart.js CDN for interactive graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Tesseract.js CDN for local OCR receipt scanning -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#090d16">
+    <!-- Google API Client and Identity Services -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer></script>
+</head>
+<body>
+
+    <!-- App Header -->
+    <header class="app-header">
+        <div>
+            <h1 class="app-title">Kibo</h1>
+            <span class="trm-badge" id="trm-display">TRM: Cargando...</span>
+        </div>
+        
+        <!-- Mobile Menu Toggle -->
+        <button class="menu-toggle" onclick="toggleMenu()" aria-label="Abrir menú">☰</button>
+
+        <div class="header-controls">
+            <!-- Global filters -->
+            <select id="filter-month">
+                <option value="Todo el Año">Todo el Año</option>
+                <option value="Enero">Enero</option>
+                <option value="Febrero" selected>Febrero</option>
+                <option value="Marzo">Marzo</option>
+                <option value="Abril">Abril</option>
+                <option value="Mayo">Mayo</option>
+                <option value="Junio">Junio</option>
+                <option value="Julio">Julio</option>
+                <option value="Agosto">Agosto</option>
+                <option value="Septiembre">Septiembre</option>
+                <option value="Octubre">Octubre</option>
+                <option value="Noviembre">Noviembre</option>
+                <option value="Diciembre">Diciembre</option>
+            </select>
+            <select id="filter-year">
+                <option value="2026" selected>2026</option>
+                <option value="2027">2027</option>
+                <option value="2028">2028</option>
+                <option value="2029">2029</option>
+                <option value="2030">2030</option>
+            </select>
+
+            <!-- Navigation -->
+            <nav class="tab-navigation">
+                <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
+                <button class="tab-btn" data-tab="transactions" onclick="switchTab('transactions')">Transacciones</button>
+                <button class="tab-btn" data-tab="credits" onclick="switchTab('credits')">Créditos</button>
+                <button class="tab-btn" data-tab="budget" onclick="switchTab('budget')">Presupuesto</button>
+                <button class="tab-btn" data-tab="config" data-tab-config-btn="" onclick="switchTab('config')" title="Ajustes" style="display: inline-flex; align-items: center; justify-content: center; padding: 10px;">
+                    <svg class="tab-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px;">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                </button>
+                <div class="user-session-nav" id="user-session-nav-btn" onclick="toggleUserSessionMenu(event)" style="cursor: pointer;">
+                    <div class="user-avatar-nav" id="user-nav-avatar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; display: block;">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </div>
+                    <div class="user-info-nav">
+                        <span class="user-name-nav">Invitado</span>
+                        <span class="user-status-nav">Sesión Local</span>
+                    </div>
+                    <!-- Session Popover Menu -->
+                    <div class="session-popover" id="session-popover" style="display:none;" onclick="event.stopPropagation()">
+                        <div style="margin-bottom: 12px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; text-align: left;">
+                            <span style="font-size:11px; color:var(--text-secondary); display:block; margin-bottom:4px;">Estado de Sincronización</span>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <span class="sync-status-dot" id="sync-status-dot"></span>
+                                <span style="font-size:13px; font-weight:600; color: var(--text-primary);" id="sync-status-text">Desconectado</span>
+                            </div>
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:8px;">
+                            <button class="btn-primary" id="btn-connect-google" onclick="connectGoogleDrive()" style="padding: 8px 12px; font-size:12px; width: 100%;">Conectar con Google Drive</button>
+                            <button class="btn-secondary" id="btn-disconnect-google" onclick="disconnectGoogleDrive()" style="display:none; padding: 8px 12px; font-size:12px; width: 100%;">Desconectar Cuenta</button>
+                            <button class="btn-secondary" id="btn-sync-now" onclick="manualSyncGoogleDrive()" style="display:none; padding: 8px 12px; font-size:12px; width: 100%;">Sincronizar Ahora 🔄</button>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main>
+
+        <!-- Tab 1: Dashboard -->
+        <section id="tab-dashboard" class="view-panel active">
+            <!-- KPI Cards -->
+            <div class="kpi-grid">
+                <div class="glass-panel kpi-card cash">
+                    <div class="kpi-label">Efectivo Líquido</div>
+                    <div class="kpi-val" id="kpi-cash-cop">$0</div>
+                    <div class="kpi-val-usd" id="kpi-cash-usd">$0.00 USD</div>
+                </div>
+                <div class="glass-panel kpi-card debt">
+                    <div class="kpi-label">Deuda Pendiente</div>
+                    <div class="kpi-val" id="kpi-debt-cop">$0</div>
+                    <div class="kpi-val-usd" id="kpi-debt-usd">$0.00 USD</div>
+                </div>
+                <div class="glass-panel kpi-card net">
+                    <div class="kpi-label">Patrimonio Neto</div>
+                    <div class="kpi-val" id="kpi-net-cop">$0</div>
+                    <div class="kpi-val-usd" id="kpi-net-usd">$0.00 USD</div>
+                </div>
+            </div>
+
+            <!-- Core Dashboard Grid -->
+            <div class="dash-grid">
+                <!-- Left Column: Flow & Accounts -->
+                <div style="display: flex; flex-direction: column; gap: 24px;">
+                    <!-- Monthly Flow Chart -->
+                    <div class="glass-panel chart-card">
+                        <div class="form-title" style="margin-bottom: 8px;">Flujo de Caja Mensual</div>
+                        <div style="position: relative; height: 280px; width: 100%;">
+                            <canvas id="flowChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <!-- Bank Account Balances -->
+                    <div class="glass-panel">
+                        <div class="form-title">Saldos Disponibles por Cuenta</div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Cuenta</th>
+                                        <th class="text-right" id="th-acc-original">Saldo Original</th>
+                                        <th class="text-right" id="th-acc-equivalent">Saldo Equivalente</th>
+                                        <th class="text-right">% Caja Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dashboard-accounts-list">
+                                    <!-- Rendered dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Investments -->
+                <div style="display: flex; flex-direction: column; gap: 24px;">
+                    <!-- Investments Distribution Chart -->
+                    <div class="glass-panel chart-card">
+                        <div class="form-title" style="margin-bottom: 8px;">Distribución del Portafolio</div>
+                        <div style="position: relative; height: 280px; width: 100%;">
+                            <canvas id="portfolioChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Investments summary list -->
+                    <div class="glass-panel">
+                        <div class="form-title">Rendimiento de Inversiones</div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Activo (Cuenta)</th>
+                                        <th class="text-right">Unidades</th>
+                                        <th class="text-right" id="th-inv-cost">Total Invertido</th>
+                                        <th class="text-right" id="th-inv-val">Valor actual</th>
+                                        <th class="text-right" id="th-inv-yield">Rendimiento</th>
+                                        <th class="text-right">ROI (%)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dashboard-investments-list">
+                                    <!-- Rendered dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 2: Transactions -->
+        <section id="tab-transactions" class="view-panel">
+            <div class="transactions-grid">
+                <!-- Log Form / Operations -->
+                <div class="glass-panel">
+                    <div class="form-title">Añadir Transacción</div>
+                    <form id="transaction-form" onsubmit="saveTransaction(event)">
+                        <input type="hidden" id="trans-id">
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="trans-date">Fecha</label>
+                                <input type="date" id="trans-date" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="trans-type">Tipo</label>
+                                <select id="trans-type" onchange="populateDropdowns()" required>
+                                    <option value="Gasto Variable">Gasto Variable</option>
+                                    <option value="Gasto Fijo">Gasto Fijo</option>
+                                    <option value="Ingreso Fijo">Ingreso Fijo</option>
+                                    <option value="Ingreso Extra">Ingreso Extra</option>
+                                    <option value="Inversión (Depósito)">Inversión (Depósito)</option>
+                                    <option value="Inversión (Retiro)">Inversión (Retiro)</option>
+                                    <option value="Crédito (Pago)">Crédito (Pago)</option>
+                                    <option value="Transferencia">Transferencia</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="trans-cat" id="lbl-trans-cat">Categoría</label>
+                                <select id="trans-cat" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label for="trans-acc">Cuenta / Origen</label>
+                                <select id="trans-acc" onchange="populateDropdowns()" required></select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="trans-desc">Descripción</label>
+                            <input type="text" id="trans-desc" placeholder="ej: Almuerzo familiar Crepes" required>
+                        </div>
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="trans-currency">Divisa</label>
+                                <select id="trans-currency" required></select>
+                            </div>
+                            <div class="form-group">
+                                <label for="trans-amount">Monto Original</label>
+                                <input type="number" step="any" id="trans-amount" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary" style="margin-top: 10px;">Guardar Registro</button>
+                    </form>
+
+                    <div style="margin-top: 24px;">
+                        <div class="form-title">Escanear Factura / Importador Bancario</div>
+                        <div class="import-zone" onclick="triggerFileSelect()">
+                            <p>Arrastra aquí tu archivo bancario (CSV) o la foto del recibo</p>
+                            <span style="font-size: 11px; color: var(--text-secondary);">Soporta formatos bancarios estándar y OCR local</span>
+                            <input type="file" id="bank-file" style="display:none;" onchange="handleBankImport(event)">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History List -->
+                <div class="glass-panel">
+                    <div class="form-title">Historial de Movimientos</div>
+                    <div style="display: flex; gap: 10px; margin-bottom: 16px;">
+                        <input type="text" id="search-transactions" placeholder="Buscar descripción..." oninput="renderTransactionsList()" style="width: 100%;">
+                    </div>
+                    <div class="table-container" style="max-height: 520px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Detalle</th>
+                                    <th>Tipo / Cuenta</th>
+                                    <th class="text-right">Monto</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="transactions-log-tbody">
+                                <!-- Rendered dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 3: Credits & Debts -->
+        <section id="tab-credits" class="view-panel">
+            <div class="dash-grid">
+                <!-- Active Credits Table -->
+                <div class="glass-panel" style="grid-column: span 2;">
+                    <div class="form-title">Panel de Deudas y Tarjetas de Crédito</div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Acreedor / Tarjeta</th>
+                                    <th>Tipo</th>
+                                    <th class="text-right">Monto / Cupo</th>
+                                    <th class="text-center">Tasa Anual</th>
+                                    <th class="text-right">Cuota Fija</th>
+                                    <th class="text-right">Saldo Pendiente</th>
+                                    <th class="text-right">Cupo Disponible</th>
+                                    <th class="text-center">Estado</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="debts-list-tbody">
+                                <!-- Rendered dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Add Debt Form -->
+                <div class="glass-panel" style="grid-column: span 2;">
+                    <div class="form-title">Registrar Nueva Línea de Deuda o Tarjeta</div>
+                    <form id="debt-form" onsubmit="saveDebt(event)" class="form-row-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                        <input type="hidden" id="debt-id">
+                        <div class="form-group">
+                            <label for="debt-name">Acreedor / Nombre</label>
+                            <input type="text" id="debt-name" placeholder="ej: Tarjeta Visa, Crédito Vehículo" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="debt-type">Tipo</label>
+                            <select id="debt-type" onchange="onDebtTypeChange()" required>
+                                <option value="Tarjeta de Crédito">Tarjeta de Crédito</option>
+                                <option value="Préstamo con Interés">Préstamo con Interés</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="debt-currency">Divisa</label>
+                            <select id="debt-currency" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="debt-limit" id="lbl-debt-limit">Cupo Límite / Monto Inicial</label>
+                            <input type="number" id="debt-limit" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="debt-rate">Tasa de Interés Anual (%)</label>
+                            <input type="number" step="any" id="debt-rate" value="0" disabled>
+                        </div>
+                        <div class="form-group">
+                            <label for="debt-installment">Cuota Mensual (Solo Préstamo)</label>
+                            <input type="number" id="debt-installment" value="0" disabled>
+                        </div>
+                        <div style="grid-column: 1 / -1; margin-top: 10px;">
+                            <button type="submit" class="btn-primary">Añadir Línea</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 4: Budget Reports -->
+        <section id="tab-budget" class="view-panel">
+            <div class="dash-grid">
+                <!-- Budget Limits Table -->
+                <div class="glass-panel" style="grid-column: span 2;">
+                    <div class="form-title">Ejecución del Presupuesto Mensual</div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Categoría de Gasto</th>
+                                    <th class="text-right" id="th-budget-limit">Presupuesto</th>
+                                    <th class="text-right" id="th-budget-actual">Gasto Real</th>
+                                    <th class="text-right" id="th-budget-diff">Diferencia</th>
+                                    <th class="text-right">% Ejecución</th>
+                                </tr>
+                            </thead>
+                            <tbody id="budget-report-tbody">
+                                <!-- Rendered dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Update Budget limits form -->
+                <div class="glass-panel" style="grid-column: span 2;">
+                    <div class="form-title">Planificar / Ajustar Límites de Presupuesto</div>
+                    <p id="budget-warning" style="display:none; color:var(--color-expense); font-size:13px; font-weight:500; margin-bottom:12px;">
+                        ⚠️ Selecciona un mes específico en la cabecera (no "Todo el Año") para configurar o ajustar los presupuestos.
+                    </p>
+                    <form id="budget-form" onsubmit="saveBudgetLimit(event)" class="form-row-2" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+                        <div class="form-group">
+                            <label for="budget-cat">Categoría de Gasto</label>
+                            <select id="budget-cat" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="budget-amount" id="lbl-budget-amount">Límite Mensual</label>
+                            <input type="number" id="budget-amount" required>
+                        </div>
+                        <div style="grid-column: 1 / -1; margin-top: 10px;">
+                            <button type="submit" class="btn-primary">Establecer Límite</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 5: Configuration Settings -->
+        <section id="tab-config" class="view-panel">
+            <div class="config-grid">
+                
+                <!-- Accounts Configuration (Starting balances) -->
+                <div class="glass-panel">
+                    <div class="form-title">Cuentas y Saldos Iniciales</div>
+                    <form onsubmit="addAccount(event)">
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="config-acc-name">Nombre de Cuenta</label>
+                                <input type="text" id="config-acc-name" placeholder="ej: Banco de Bogotá, Efectivo" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="config-acc-currency">Divisa</label>
+                                <select id="config-acc-currency" required></select>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-secondary" style="width:100%; margin-top:10px;">Añadir Cuenta</button>
+                    </form>
+                    <div class="config-card-list" id="config-accounts-list">
+                        <!-- Rendered dynamically -->
+                    </div>
+                    <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                        <label style="font-size:12px; color:var(--text-secondary); display:block; margin-bottom:8px;">Establecer / Editar Saldo Inicial</label>
+                        <form onsubmit="saveAccountStartingBalance(event)" style="display:flex; flex-direction:column; gap:8px;">
+                            <select id="config-starting-acc" required style="width:100%; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;"></select>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <input type="number" id="config-starting-balance" placeholder="Saldo Inicial..." required style="flex: 1; min-width: 150px; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;">
+                                <button type="submit" class="btn-secondary" style="flex: 1; min-width: 80px; padding:6px 16px;">Guardar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Investment Portafolios -->
+                <div class="glass-panel">
+                    <div class="form-title">Plataformas de Inversión y Activos</div>
+                    <form onsubmit="addInvestmentPlatform(event)">
+                        <div class="form-row-2">
+                            <div class="form-group">
+                                <label for="config-inv-acc">Cuenta (Bróker)</label>
+                                <select id="config-inv-acc" required style="width:100%;"></select>
+                            </div>
+                            <div class="form-group">
+                                <label for="config-inv-ticker">Ticker / Símbolo</label>
+                                <input type="text" id="config-inv-ticker" placeholder="ej: BTC, SPY" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-secondary" style="width:100%; margin-top:10px;">Añadir Activo</button>
+                    </form>
+                    <div class="config-card-list" id="config-investments-list">
+                        <!-- Rendered dynamically -->
+                    </div>
+                    <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                        <label style="font-size:12px; color:var(--text-secondary); display:block; margin-bottom:8px;">Establecer / Editar Precio por Unidad ($ USD)</label>
+                        <form onsubmit="saveAssetUnitPriceForm(event)" style="display:flex; flex-direction:column; gap:8px;">
+                            <select id="config-starting-asset" required style="width:100%; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;"></select>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <input type="number" step="any" id="config-asset-price" placeholder="Precio por Unidad..." required style="flex: 1; min-width: 150px; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;">
+                                <button type="submit" class="btn-secondary" style="flex: 1; min-width: 80px; padding:6px 16px;">Guardar</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Categories Configuration -->
+                <div class="glass-panel">
+                    <div class="form-title">Administrar Categorías</div>
+                    <div class="form-row-2">
+                        <div>
+                            <label style="font-size:12px; color:var(--text-secondary);">Categorías de Gasto</label>
+                            <form onsubmit="addCategory(event, 'expense')" style="display:flex; gap:6px; margin-top:6px; margin-bottom:12px;">
+                                <input type="text" id="config-cat-expense" placeholder="Nueva..." required style="width:100%; padding:6px 12px;">
+                                <button type="submit" class="btn-secondary" style="padding:6px 12px;">+</button>
+                            </form>
+                            <div class="config-card-list" id="config-expense-cats"></div>
+                        </div>
+                        <div>
+                            <label style="font-size:12px; color:var(--text-secondary);">Categorías de Ingreso</label>
+                            <form onsubmit="addCategory(event, 'income')" style="display:flex; gap:6px; margin-top:6px; margin-bottom:12px;">
+                                <input type="text" id="config-cat-income" placeholder="Nueva..." required style="width:100%; padding:6px 12px;">
+                                <button type="submit" class="btn-secondary" style="padding:6px 12px;">+</button>
+                            </form>
+                            <div class="config-card-list" id="config-income-cats"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Currency Preferences Configuration -->
+                <div class="glass-panel">
+                    <div class="form-title">Preferencias de Divisas</div>
+                    <form onsubmit="saveCurrencyPreferences(event)">
+                        <div class="form-group">
+                            <label for="config-primary-currency">Divisa Principal (Dashboard y Presupuestos)</label>
+                            <select id="config-primary-currency" required style="width:100%;">
+                                <option value="COP">COP - Peso Colombiano</option>
+                                <option value="USD">USD - Dólar Estadounidense</option>
+                                <option value="EUR">EUR - Euro</option>
+                                <option value="MXN">MXN - Peso Mexicano</option>
+                                <option value="GBP">GBP - Libra Esterlina</option>
+                                <option value="CAD">CAD - Dólar Canadiense</option>
+                                <option value="CLP">CLP - Peso Chileno</option>
+                                <option value="BRL">BRL - Real Brasileño</option>
+                                <option value="ARS">ARS - Peso Argentino</option>
+                                <option value="JPY">JPY - Yen Japonés</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-top: 16px;">
+                            <label>Divisas Favoritas (Máximo 5 de acceso rápido)</label>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; margin-top: 8px;" id="fav-currencies-checkboxes">
+                                <!-- Checked dynamically -->
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-secondary" style="width:100%; margin-top:16px;">Guardar Preferencias</button>
+                    </form>
+                </div>
+
+                <!-- Database operations & TRM -->
+                <div class="glass-panel config-panel-full">
+                    <div class="form-title">Operaciones de Base de Datos y Sistema</div>
+                    <div style="display:flex; gap:16px; flex-wrap: wrap;">
+                        <button class="btn-secondary" onclick="exportDatabase()">Exportar Backup (JSON)</button>
+                        <button class="btn-secondary" onclick="triggerDatabaseImport()">Importar Backup (JSON)</button>
+                        <button class="btn-secondary" onclick="clearAllData()" style="color:var(--color-expense); border-color:rgba(244,63,94,0.3)">Borrar Todo de Cero</button>
+                        <input type="file" id="db-import-file" style="display:none;" onchange="importDatabase(event)">
+                    </div>
+                    <div style="margin-top: 24px; border-top: 1px solid var(--border-color); padding-top: 16px;">
+                        <label style="font-size:12px; color:var(--text-secondary); display:block; margin-bottom:8px;">Puntos de Restauración Locales (Snapshots)</label>
+                        <div class="config-card-list" id="config-snapshots-list">
+                            <!-- Rendered dynamically -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FAB for Quick Add transaction (mobile) -->
+    <button class="fab" onclick="openQuickAddModal()">+</button>
+
+    <!-- JS script -->
+    <script src="app.js"></script>
+</body>
+</html>

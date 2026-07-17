@@ -1,0 +1,28 @@
+# Google OAuth Client Secrets and credentials
+More/client_secret_*.json
+More/*.json
+*.json.txt
+oauth_*.txt
+
+# Scratch files and temporary test data
+extract_test.csv
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local test servers and environment files
+.env
+.env.local
+__pycache__/
+venv/
+env/
