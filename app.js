@@ -339,8 +339,10 @@ async function fetchGoogleUserProfile() {
 
 function updateGoogleUserUI() {
     const nameEl = document.querySelector('.user-name-nav');
-    if (nameEl) nameEl.innerText = googleUserName || 'Usuario';
     const headerText = document.getElementById('user-status-nav-text');
+    const avatarEl = document.querySelector('.user-avatar-nav');
+    
+    if (nameEl) nameEl.innerText = googleUserName || 'Usuario';
     if (headerText) headerText.innerText = 'Sincronizado';
     if (avatarEl) {
         if (googleUserPicture) {
@@ -461,26 +463,42 @@ function setSyncStatus(status) {
     const text = document.getElementById('sync-status-text');
     const headerText = document.getElementById('user-status-nav-text');
     
+    const connectBtn = document.getElementById('btn-connect-google');
+    const disconnectBtn = document.getElementById('btn-disconnect-google');
+    const syncBtn = document.getElementById('btn-sync-now');
+
     if (status === 'connected') {
         if (dot) dot.className = 'sync-status-dot sync-connected';
         if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot sync-connected';
         if (text) text.innerText = googleUserEmail ? `Conectado como ${googleUserEmail}` : 'Conectado';
         if (headerText) headerText.innerText = 'Sincronizado';
+        if (connectBtn) connectBtn.style.display = 'none';
+        if (disconnectBtn) disconnectBtn.style.display = 'block';
+        if (syncBtn) syncBtn.style.display = 'block';
     } else if (status === 'syncing') {
         if (dot) dot.className = 'sync-status-dot syncing';
         if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot syncing';
         if (text) text.innerText = 'Sincronizando...';
         if (headerText) headerText.innerText = 'Sincronizando...';
+        if (connectBtn) connectBtn.style.display = 'none';
+        if (disconnectBtn) disconnectBtn.style.display = 'block';
+        if (syncBtn) syncBtn.style.display = 'block';
     } else if (status === 'pending') {
         if (dot) dot.className = 'sync-status-dot sync-pending';
         if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot sync-pending';
         if (text) text.innerText = 'Actualización disponible 🔄';
         if (headerText) headerText.innerText = 'Actualización 🔄';
+        if (connectBtn) connectBtn.style.display = 'none';
+        if (disconnectBtn) disconnectBtn.style.display = 'block';
+        if (syncBtn) syncBtn.style.display = 'block';
     } else {
         if (dot) dot.className = 'sync-status-dot';
         if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot';
         if (text) text.innerText = 'Desconectado';
         if (headerText) headerText.innerText = 'Sesión Local';
+        if (connectBtn) connectBtn.style.display = 'block';
+        if (disconnectBtn) disconnectBtn.style.display = 'none';
+        if (syncBtn) syncBtn.style.display = 'none';
     }
 }
 
