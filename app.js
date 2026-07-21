@@ -2099,10 +2099,26 @@ function importDatabase(e) {
 
 function clearAllData() {
     if (confirm("ADVERTENCIA: ¿Estás seguro de borrar TODA la información de la base de datos de finanzas? Esto no se puede deshacer.")) {
-        localStorage.removeItem('control_finanzas_db');
-        loadDatabase();
+        const syncEnabled = (db && db.userPreferences) ? db.userPreferences.googleSyncEnabled : false;
+        db = {
+            accounts: [],
+            transactions: [],
+            debts: [],
+            budgets: {},
+            categories: {
+                expense: ['Alimentación', 'Vivienda', 'Transporte', 'Entretenimiento', 'Salud', 'Educación', 'Servicios', 'Otros'],
+                income: ['Salario', 'Freelance', 'Inversiones', 'Regalos', 'Otros']
+            },
+            investments: [],
+            userPreferences: {
+                primaryCurrency: 'COP',
+                favoriteCurrencies: ['COP', 'USD', 'EUR', 'MXN', 'CLP'],
+                googleSyncEnabled: syncEnabled
+            }
+        };
+        saveDatabase(); // Updates lastUpdated timestamp and triggers cloud sync to update Google Drive
         initApp();
-        alert("Base de datos reseteada.");
+        showToast("🧹 Base de datos reseteada y sincronizada en la nube.", "info");
     }
 }
 
