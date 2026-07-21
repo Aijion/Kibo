@@ -252,6 +252,28 @@ select option {
     grid-template-columns: 1fr 1fr;
     gap: 12px;
 }
+
+/* Select & OptGroup Dark Mode Styling */
+select optgroup {
+    background-color: #0f172a !important;
+    color: #38bdf8 !important;
+    font-weight: 700;
+    font-style: normal;
+    padding: 6px 4px;
+}
+select option {
+    background-color: #0f172a !important;
+    color: #f8fafc !important;
+    padding: 6px 4px;
+}
+select option.select-header-option {
+    background-color: #0f172a !important;
+    color: #38bdf8 !important;
+    font-weight: 700 !important;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+}
 .btn-primary {
     background: var(--color-mint);
     border: none;
