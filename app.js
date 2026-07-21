@@ -339,11 +339,9 @@ async function fetchGoogleUserProfile() {
 
 function updateGoogleUserUI() {
     const nameEl = document.querySelector('.user-name-nav');
-    const statusEl = document.querySelector('.user-status-nav');
-    const avatarEl = document.querySelector('.user-avatar-nav');
-    
     if (nameEl) nameEl.innerText = googleUserName || 'Usuario';
-    if (statusEl) statusEl.innerText = 'Sincronizado';
+    const headerText = document.getElementById('user-status-nav-text');
+    if (headerText) headerText.innerText = 'Sincronizado';
     if (avatarEl) {
         if (googleUserPicture) {
             avatarEl.style.backgroundImage = `url('${googleUserPicture}')`;
@@ -413,10 +411,10 @@ function disconnectGoogleDrive() {
     }
     
     const nameEl = document.querySelector('.user-name-nav');
-    const statusEl = document.querySelector('.user-status-nav');
+    const headerText = document.getElementById('user-status-nav-text');
     const avatarEl = document.querySelector('.user-avatar-nav');
     if (nameEl) nameEl.innerText = 'Invitado';
-    if (statusEl) statusEl.innerText = 'Sesión Local';
+    if (headerText) headerText.innerText = 'Sesión Local';
     if (avatarEl) {
         avatarEl.style.backgroundImage = 'none';
         avatarEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; display: block;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`;
@@ -459,23 +457,30 @@ document.addEventListener('click', (e) => {
 
 function setSyncStatus(status) {
     const dot = document.getElementById('sync-status-dot');
+    const headerDot = document.getElementById('header-sync-status-dot');
     const text = document.getElementById('sync-status-text');
-    if (!dot) return;
+    const headerText = document.getElementById('user-status-nav-text');
     
     if (status === 'connected') {
-        dot.className = 'sync-status-dot sync-connected';
-        if (text) {
-            text.innerText = googleUserEmail ? `Conectado como ${googleUserEmail}` : 'Conectado';
-        }
+        if (dot) dot.className = 'sync-status-dot sync-connected';
+        if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot sync-connected';
+        if (text) text.innerText = googleUserEmail ? `Conectado como ${googleUserEmail}` : 'Conectado';
+        if (headerText) headerText.innerText = 'Sincronizado';
     } else if (status === 'syncing') {
-        dot.className = 'sync-status-dot syncing';
+        if (dot) dot.className = 'sync-status-dot syncing';
+        if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot syncing';
         if (text) text.innerText = 'Sincronizando...';
+        if (headerText) headerText.innerText = 'Sincronizando...';
     } else if (status === 'pending') {
-        dot.className = 'sync-status-dot sync-pending';
+        if (dot) dot.className = 'sync-status-dot sync-pending';
+        if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot sync-pending';
         if (text) text.innerText = 'Actualización disponible 🔄';
+        if (headerText) headerText.innerText = 'Actualización 🔄';
     } else {
-        dot.className = 'sync-status-dot';
+        if (dot) dot.className = 'sync-status-dot';
+        if (headerDot) headerDot.className = 'sync-status-dot header-sync-dot';
         if (text) text.innerText = 'Desconectado';
+        if (headerText) headerText.innerText = 'Sesión Local';
     }
 }
 

@@ -478,9 +478,17 @@ tr:hover td {
     white-space: nowrap;
 }
 .user-status-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 10px;
     color: var(--text-secondary);
     white-space: nowrap;
+}
+.header-sync-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
 }
 
 /* User Session Sync Popover */
