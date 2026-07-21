@@ -940,7 +940,8 @@ function getAccountBalances() {
                 .filter(t => t.cat === d.name && t.type === 'Crédito (Pago)')
                 .reduce((acc, curr) => acc + convertCurrency(Number(curr.amount), curr.currency, d.currency), 0);
 
-            const outstandingDebt = consumos - pagos; // Starting card debt is 0
+            const initialDebt = Number(d.initialDebt || 0);
+            const outstandingDebt = initialDebt + consumos - pagos;
             if (balances[d.name]) {
                 balances[d.name].current = -outstandingDebt; // Display as negative balance representing liability
             }
@@ -1278,6 +1279,66 @@ function renderPortfolioChart(investments) {
     });
 }
 
+const ALL_WORLD_CURRENCIES = [
+    { code: 'COP', name: 'COP - Peso Colombiano' },
+    { code: 'USD', name: 'USD - Dólar Estadounidense' },
+    { code: 'EUR', name: 'EUR - Euro' },
+    { code: 'MXN', name: 'MXN - Peso Mexicano' },
+    { code: 'CLP', name: 'CLP - Peso Chileno' },
+    { code: 'ARS', name: 'ARS - Peso Argentino' },
+    { code: 'PEN', name: 'PEN - Sol Peruano' },
+    { code: 'BRL', name: 'BRL - Real Brasileño' },
+    { code: 'GBP', name: 'GBP - Libra Esterlina' },
+    { code: 'CAD', name: 'CAD - Dólar Canadiense' },
+    { code: 'AUD', name: 'AUD - Dólar Australiano' },
+    { code: 'JPY', name: 'JPY - Yen Japonés' },
+    { code: 'CHF', name: 'CHF - Franco Suizo' },
+    { code: 'CNY', name: 'CNY - Yuan Chino' }
+];
+
+function populateCurrencySelect(selectEl, currentVal = null, includeUnidades = false) {
+    if (!selectEl) return;
+    const favs = (db && db.userPreferences && db.userPreferences.favoriteCurrencies) ? db.userPreferences.favoriteCurrencies : ['COP', 'USD', 'EUR', 'MXN', 'CLP'];
+    const prev = currentVal || selectEl.value;
+    selectEl.innerHTML = '';
+    
+    // OptGroup 1: ⭐ Divisas Preferidas
+    const grpFavs = document.createElement('optgroup');
+    grpFavs.label = '⭐ Divisas Preferidas';
+    favs.forEach(c => {
+        const item = ALL_WORLD_CURRENCIES.find(x => x.code === c);
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.innerText = item ? item.name : c;
+        grpFavs.appendChild(opt);
+    });
+    selectEl.appendChild(grpFavs);
+    
+    // OptGroup 2: Otras Divisas
+    const grpAll = document.createElement('optgroup');
+    grpAll.label = 'Todas las Divisas';
+    ALL_WORLD_CURRENCIES.filter(x => !favs.includes(x.code)).forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.code;
+        opt.innerText = item.name;
+        grpAll.appendChild(opt);
+    });
+    if (grpAll.children.length > 0) {
+        selectEl.appendChild(grpAll);
+    }
+    
+    if (includeUnidades) {
+        const opt = document.createElement('option');
+        opt.value = 'Unidades';
+        opt.innerText = 'Unidades (Activo)';
+        selectEl.appendChild(opt);
+    }
+    
+    if (prev && Array.from(selectEl.options).some(o => o.value === prev)) {
+        selectEl.value = prev;
+    }
+}
+
 // 6. TRANSACTIONS MANAGEMENT
 function populateDropdowns() {
     // Fill Account/Payment Dropdown (preserve selection)
@@ -1310,35 +1371,12 @@ function populateDropdowns() {
     // Fill Category Dropdown based on transaction type
     onTransactionTypeChange();
 
-    const selectedAcc = accSelect.value;
-
-    // Fill Currency Dropdown with Favorite Currencies + Broker Assets (if type is Inversión)
+    // Fill Currency Dropdown with Favorite Currencies + Full Currency List
     const curSelect = document.getElementById('trans-currency');
     if (curSelect) {
-        const prevVal = curSelect.value;
-        curSelect.innerHTML = '';
-        
-        const favs = db.userPreferences.favoriteCurrencies || ['COP', 'USD', 'EUR', 'MXN', 'CLP'];
-        favs.forEach(c => {
-            const opt = document.createElement('option');
-            opt.value = c;
-            opt.innerText = c;
-            curSelect.appendChild(opt);
-        });
-
-        // Add "Unidades" option if type is Inversión
         const type = document.getElementById('trans-type').value;
-        if (type.startsWith('Inversión')) {
-            const opt = document.createElement('option');
-            opt.value = 'Unidades';
-            opt.innerText = 'Unidades (Activo)';
-            curSelect.appendChild(opt);
-        }
-        
-        // Restore value if it still exists
-        if (prevVal && Array.from(curSelect.options).some(o => o.value === prevVal)) {
-            curSelect.value = prevVal;
-        }
+        const isInvestment = type.startsWith('Inversión');
+        populateCurrencySelect(curSelect, curSelect.value, isInvestment);
     }
 }
 
@@ -1527,6 +1565,9 @@ function onDebtTypeChange() {
     
     const labelLimit = document.getElementById('lbl-debt-limit');
     labelLimit.innerText = isLoan ? 'Monto Inicial (Capital)' : 'Cupo Límite de Gasto';
+
+    const grpInitial = document.getElementById('grp-debt-initial');
+    if (grpInitial) grpInitial.style.display = isLoan ? 'none' : 'block';
 }
 
 function saveDebt(e) {
@@ -1536,11 +1577,12 @@ function saveDebt(e) {
     const type = document.getElementById('debt-type').value;
     const currency = document.getElementById('debt-currency').value;
     const limit = Number(document.getElementById('debt-limit').value);
+    const initialDebt = Number(document.getElementById('debt-initial')?.value) || 0;
     const rate = Number(document.getElementById('debt-rate').value) || 0;
     const installment = Number(document.getElementById('debt-installment').value) || 0;
 
     const dIdx = db.debts.findIndex(d => d.id === id);
-    const newDebt = { id, name, type, currency, limit, rate, installment, status: 'Activo' };
+    const newDebt = { id, name, type, currency, limit, initialDebt, rate, installment, status: 'Activo' };
     
     if (dIdx !== -1) {
         db.debts[dIdx] = newDebt;
@@ -1559,17 +1601,10 @@ function renderCreditsPanel() {
     const tbody = document.getElementById('debts-list-tbody');
     tbody.innerHTML = '';
     
-    // Populate debt currency dropdown with Favorite Currencies
+    // Populate debt currency dropdown with Full Currency List & Favorites
     const curSelect = document.getElementById('debt-currency');
     if (curSelect) {
-        curSelect.innerHTML = '';
-        const favs = db.userPreferences.favoriteCurrencies || ['COP', 'USD', 'EUR', 'MXN', 'CLP'];
-        favs.forEach(c => {
-            const opt = document.createElement('option');
-            opt.value = c;
-            opt.innerText = c;
-            curSelect.appendChild(opt);
-        });
+        populateCurrencySelect(curSelect);
     }
     
     const balances = getAccountBalances();
@@ -1773,17 +1808,10 @@ function renderBudgetReport() {
 
 // 9. CONFIGURATION PANEL
 function renderConfigPanel() {
-    // Populate Account Config Currency Dropdown dynamically from favorites
+    // Populate Account Config Currency Dropdown dynamically with full currency list & favorites
     const accCurSelect = document.getElementById('config-acc-currency');
     if (accCurSelect) {
-        accCurSelect.innerHTML = '';
-        const favs = db.userPreferences.favoriteCurrencies || ['COP', 'USD', 'EUR', 'MXN', 'CLP'];
-        favs.forEach(c => {
-            const opt = document.createElement('option');
-            opt.value = c;
-            opt.innerText = c;
-            accCurSelect.appendChild(opt);
-        });
+        populateCurrencySelect(accCurSelect);
     }
 
     // Pre-select Primary Currency in Config Select
@@ -1824,8 +1852,11 @@ function renderConfigPanel() {
         const item = document.createElement('div');
         item.className = 'config-item';
         item.innerHTML = `
-            <span><strong>${a.name}</strong> (${a.currency}) - Saldo Inicial: ${startingBalance.toLocaleString()}</span>
-            <button class="config-btn-delete" onclick="deleteConfigItem('account', '${a.name}')">Eliminar</button>
+            <span><strong>${a.name}</strong> (${a.currency}) - Saldo Inicial: ${startingBalance.toLocaleString()} ${a.currency}</span>
+            <div style="display:flex; gap:6px;">
+                <button class="btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="editAccount('${a.name}')">Editar</button>
+                <button class="config-btn-delete" onclick="deleteConfigItem('account', '${a.name}')">Eliminar</button>
+            </div>
         `;
         accList.appendChild(item);
     });
@@ -1864,7 +1895,10 @@ function renderConfigPanel() {
         item.className = 'config-item';
         item.innerHTML = `
             <span><strong>${i.ticker}</strong> (en ${i.accName}) - Precio por Unidad: $${i.unitPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</span>
-            <button class="config-btn-delete" onclick="deleteConfigItem('investment', '${i.ticker}', '${i.accName}')">Eliminar</button>
+            <div style="display:flex; gap:6px;">
+                <button class="btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="editInvestment('${i.ticker}', '${i.accName}')">Editar</button>
+                <button class="config-btn-delete" onclick="deleteConfigItem('investment', '${i.ticker}', '${i.accName}')">Eliminar</button>
+            </div>
         `;
         invList.appendChild(item);
     });
@@ -2061,10 +2095,101 @@ function addCategory(e, type) {
     renderConfigPanel();
 }
 
+function editAccount(oldName) {
+    const acc = db.accounts.find(a => a.name === oldName);
+    if (!acc) return;
+    
+    const startTrans = db.transactions.find(t => t.type === 'Saldo Inicial' && t.acc === oldName);
+    const currentStartBalance = startTrans ? Number(startTrans.amount) : 0;
+    
+    const newName = prompt(`Editar nombre de la cuenta "${acc.name}":`, acc.name);
+    if (newName === null) return;
+    const trimmedName = newName.trim();
+    if (!trimmedName) {
+        alert("El nombre de la cuenta no puede estar vacío.");
+        return;
+    }
+    
+    if (trimmedName !== oldName && db.accounts.some(a => a.name === trimmedName)) {
+        alert("Ya existe una cuenta con este nombre.");
+        return;
+    }
+    
+    const newCurrencyPrompt = prompt(`Editar divisa de la cuenta (ej: COP, USD, EUR, MXN):`, acc.currency);
+    if (newCurrencyPrompt === null) return;
+    const trimmedCurrency = newCurrencyPrompt.trim().toUpperCase() || acc.currency;
+    
+    const newBalanceStr = prompt(`Editar Saldo Inicial de la cuenta (${trimmedCurrency}):`, currentStartBalance);
+    if (newBalanceStr === null) return;
+    const newBalance = Number(newBalanceStr) || 0;
+    
+    // 1. Update Account object
+    acc.name = trimmedName;
+    acc.currency = trimmedCurrency;
+    
+    // 2. Cascade name change across transactions & investments
+    if (trimmedName !== oldName) {
+        db.transactions.forEach(t => {
+            if (t.acc === oldName) t.acc = trimmedName;
+            if (t.cat === oldName && t.type === 'Transferencia') t.cat = trimmedName;
+        });
+        db.investments.forEach(inv => {
+            if (inv.accName === oldName) inv.accName = trimmedName;
+        });
+    }
+    
+    // 3. Update starting balance transaction
+    if (startTrans) {
+        startTrans.acc = trimmedName;
+        startTrans.amount = newBalance;
+        startTrans.currency = trimmedCurrency;
+    } else {
+        db.transactions.unshift({
+            id: String(Date.now()),
+            date: new Date().toISOString().slice(0, 10),
+            acc: trimmedName,
+            type: 'Saldo Inicial',
+            cat: 'Saldo Inicial',
+            amount: newBalance,
+            currency: trimmedCurrency,
+            note: 'Saldo Inicial Ajustado'
+        });
+    }
+    
+    saveDatabase();
+    initApp();
+    showToast("💾 Cuenta y saldo inicial actualizados correctamente.", "info");
+}
+
+function editInvestment(ticker, accName) {
+    const inv = db.investments.find(i => i.ticker === ticker && i.accName === accName);
+    if (!inv) return;
+    
+    const newPriceStr = prompt(`Editar Precio por Unidad ($ USD) para ${inv.ticker} (${inv.accName}):`, inv.unitPrice || 0);
+    if (newPriceStr === null) return;
+    const newPrice = Number(newPriceStr) || 0;
+    
+    inv.unitPrice = newPrice;
+    
+    db.transactions.forEach(t => {
+        if (t.type && t.type.startsWith('Inversión') && t.cat === ticker && t.acc === accName) {
+            if (t.currency === 'Unidades' && (!t.price || t.price === 0)) {
+                t.price = newPrice;
+            }
+        }
+    });
+    
+    saveDatabase();
+    initApp();
+    showToast("💾 Precio del activo actualizado correctamente.", "info");
+}
+
 function addInvestmentPlatform(e) {
     e.preventDefault();
     const accName = document.getElementById('config-inv-acc').value;
-    const ticker = document.getElementById('config-inv-ticker').value.toUpperCase();
+    const ticker = document.getElementById('config-inv-ticker').value.toUpperCase().trim();
+
+    if (!accName || !ticker) return;
 
     if (db.investments.some(i => i.ticker === ticker && i.accName === accName)) {
         alert("Ya existe este activo en esta cuenta.");
@@ -2076,6 +2201,7 @@ function addInvestmentPlatform(e) {
     document.getElementById('config-inv-ticker').value = '';
     renderConfigPanel();
     calculateAndRenderDashboard();
+    showToast("💾 Activo de inversión añadido correctamente.", "info");
 }
 
 function deleteConfigItem(type, identifier, extraIdentifier) {

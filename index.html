@@ -332,6 +332,11 @@
                             <label for="debt-limit" id="lbl-debt-limit">Cupo Límite / Monto Inicial</label>
                             <input type="number" id="debt-limit" required>
                         </div>
+                        <div class="form-group" id="grp-debt-initial">
+                            <label for="debt-initial" id="lbl-debt-initial">Deuda / Consumo Inicial</label>
+                            <input type="number" id="debt-initial" value="0" placeholder="ej: 2000000">
+                            <small style="font-size:10px; color:var(--text-secondary); display:block; margin-top:2px;">Si tu cupo es $2.5M y te quedan $500k, tu Deuda Inicial es $2.000.000.</small>
+                        </div>
                         <div class="form-group">
                             <label for="debt-rate">Tasa de Interés Anual (%)</label>
                             <input type="number" step="any" id="debt-rate" value="0" disabled>
