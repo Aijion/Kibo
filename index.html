@@ -335,15 +335,14 @@
                         <div class="form-group" id="grp-debt-initial">
                             <label for="debt-initial" id="lbl-debt-initial">Deuda / Consumo Inicial</label>
                             <input type="number" id="debt-initial" value="0" placeholder="ej: 2000000">
-                            <small style="font-size:10px; color:var(--text-secondary); display:block; margin-top:2px;">Si tu cupo es $2.5M y te quedan $500k, tu Deuda Inicial es $2.000.000.</small>
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" id="grp-debt-rate">
                             <label for="debt-rate">Tasa de Interés Anual (%)</label>
-                            <input type="number" step="any" id="debt-rate" value="0" disabled>
+                            <input type="number" step="any" id="debt-rate" value="0">
                         </div>
-                        <div class="form-group">
+                        <div class="form-group" id="grp-debt-installment" style="display:none;">
                             <label for="debt-installment">Cuota Mensual (Solo Préstamo)</label>
-                            <input type="number" id="debt-installment" value="0" disabled>
+                            <input type="number" id="debt-installment" value="0">
                         </div>
                         <div style="grid-column: 1 / -1; margin-top: 10px;">
                             <button type="submit" class="btn-primary">Añadir Línea</button>
@@ -404,10 +403,11 @@
         <section id="tab-config" class="view-panel">
             <div class="config-grid">
                 
-                <!-- Accounts Configuration (Starting balances) -->
+                <!-- Accounts Configuration (Unified Form with Starting Balance) -->
                 <div class="glass-panel">
-                    <div class="form-title">Cuentas y Saldos Iniciales</div>
-                    <form onsubmit="addAccount(event)">
+                    <div class="form-title" id="title-config-acc">Cuentas y Saldos Iniciales</div>
+                    <form id="form-config-acc" onsubmit="saveAccountForm(event)">
+                        <input type="hidden" id="config-acc-original-name">
                         <div class="form-row-2">
                             <div class="form-group">
                                 <label for="config-acc-name">Nombre de Cuenta</label>
@@ -418,27 +418,25 @@
                                 <select id="config-acc-currency" required></select>
                             </div>
                         </div>
-                        <button type="submit" class="btn-secondary" style="width:100%; margin-top:10px;">Añadir Cuenta</button>
+                        <div class="form-group" style="margin-top: 10px;">
+                            <label for="config-acc-initial-balance">Saldo Inicial</label>
+                            <input type="number" id="config-acc-initial-balance" placeholder="0" value="0">
+                        </div>
+                        <div style="display:flex; gap:8px; margin-top:12px;">
+                            <button type="submit" class="btn-primary" id="btn-save-acc" style="flex:1;">Guardar Cuenta</button>
+                            <button type="button" class="btn-secondary" id="btn-cancel-acc" style="display:none; flex:1;" onclick="cancelAccountEdit()">Cancelar</button>
+                        </div>
                     </form>
-                    <div class="config-card-list" id="config-accounts-list">
+                    <div class="config-card-list" id="config-accounts-list" style="margin-top:16px;">
                         <!-- Rendered dynamically -->
-                    </div>
-                    <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 16px;">
-                        <label style="font-size:12px; color:var(--text-secondary); display:block; margin-bottom:8px;">Establecer / Editar Saldo Inicial</label>
-                        <form onsubmit="saveAccountStartingBalance(event)" style="display:flex; flex-direction:column; gap:8px;">
-                            <select id="config-starting-acc" required style="width:100%; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;"></select>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <input type="number" id="config-starting-balance" placeholder="Saldo Inicial..." required style="flex: 1; min-width: 150px; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;">
-                                <button type="submit" class="btn-secondary" style="flex: 1; min-width: 80px; padding:6px 16px;">Guardar</button>
-                            </div>
-                        </form>
                     </div>
                 </div>
 
-                <!-- Investment Portafolios -->
+                <!-- Investment Portfolios (Unified Form) -->
                 <div class="glass-panel">
-                    <div class="form-title">Plataformas de Inversión y Activos</div>
-                    <form onsubmit="addInvestmentPlatform(event)">
+                    <div class="form-title" id="title-config-inv">Plataformas de Inversión y Activos</div>
+                    <form id="form-config-inv" onsubmit="saveInvestmentForm(event)">
+                        <input type="hidden" id="config-inv-original-id">
                         <div class="form-row-2">
                             <div class="form-group">
                                 <label for="config-inv-acc">Cuenta (Bróker)</label>
@@ -446,23 +444,20 @@
                             </div>
                             <div class="form-group">
                                 <label for="config-inv-ticker">Ticker / Símbolo</label>
-                                <input type="text" id="config-inv-ticker" placeholder="ej: BTC, SPY" required>
+                                <input type="text" id="config-inv-ticker" placeholder="ej: BTC, AAPL, SPY" required>
                             </div>
                         </div>
-                        <button type="submit" class="btn-secondary" style="width:100%; margin-top:10px;">Añadir Activo</button>
+                        <div class="form-group" style="margin-top: 10px;">
+                            <label for="config-inv-price">Precio por Unidad ($ USD)</label>
+                            <input type="number" step="any" id="config-inv-price" placeholder="0.00" value="0">
+                        </div>
+                        <div style="display:flex; gap:8px; margin-top:12px;">
+                            <button type="submit" class="btn-primary" id="btn-save-inv" style="flex:1;">Guardar Activo</button>
+                            <button type="button" class="btn-secondary" id="btn-cancel-inv" style="display:none; flex:1;" onclick="cancelInvestmentEdit()">Cancelar</button>
+                        </div>
                     </form>
-                    <div class="config-card-list" id="config-investments-list">
+                    <div class="config-card-list" id="config-investments-list" style="margin-top:16px;">
                         <!-- Rendered dynamically -->
-                    </div>
-                    <div style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 16px;">
-                        <label style="font-size:12px; color:var(--text-secondary); display:block; margin-bottom:8px;">Establecer / Editar Precio por Unidad ($ USD)</label>
-                        <form onsubmit="saveAssetUnitPriceForm(event)" style="display:flex; flex-direction:column; gap:8px;">
-                            <select id="config-starting-asset" required style="width:100%; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;"></select>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <input type="number" step="any" id="config-asset-price" placeholder="Precio por Unidad..." required style="flex: 1; min-width: 150px; padding:6px 12px; background: #0f172a; color: white; border: 1px solid var(--border-color); border-radius: 6px;">
-                                <button type="submit" class="btn-secondary" style="flex: 1; min-width: 80px; padding:6px 16px;">Guardar</button>
-                            </div>
-                        </form>
                     </div>
                 </div>
 

@@ -1302,29 +1302,36 @@ function populateCurrencySelect(selectEl, currentVal = null, includeUnidades = f
     const prev = currentVal || selectEl.value;
     selectEl.innerHTML = '';
     
-    // OptGroup 1: ⭐ Divisas Preferidas
-    const grpFavs = document.createElement('optgroup');
-    grpFavs.label = '⭐ Divisas Preferidas';
+    // Header 1: ⭐ Divisas Preferidas
+    const hdrFavs = document.createElement('option');
+    hdrFavs.disabled = true;
+    hdrFavs.innerText = '── ⭐ DIVISAS PREFERIDAS ──';
+    hdrFavs.className = 'select-header-option';
+    selectEl.appendChild(hdrFavs);
+
     favs.forEach(c => {
         const item = ALL_WORLD_CURRENCIES.find(x => x.code === c);
         const opt = document.createElement('option');
         opt.value = c;
         opt.innerText = item ? item.name : c;
-        grpFavs.appendChild(opt);
+        selectEl.appendChild(opt);
     });
-    selectEl.appendChild(grpFavs);
     
-    // OptGroup 2: Otras Divisas
-    const grpAll = document.createElement('optgroup');
-    grpAll.label = 'Todas las Divisas';
-    ALL_WORLD_CURRENCIES.filter(x => !favs.includes(x.code)).forEach(item => {
-        const opt = document.createElement('option');
-        opt.value = item.code;
-        opt.innerText = item.name;
-        grpAll.appendChild(opt);
-    });
-    if (grpAll.children.length > 0) {
-        selectEl.appendChild(grpAll);
+    // Header 2: Otras Divisas
+    const otherCurrencies = ALL_WORLD_CURRENCIES.filter(x => !favs.includes(x.code));
+    if (otherCurrencies.length > 0) {
+        const hdrAll = document.createElement('option');
+        hdrAll.disabled = true;
+        hdrAll.innerText = '── TODAS LAS DIVISAS ──';
+        hdrAll.className = 'select-header-option';
+        selectEl.appendChild(hdrAll);
+
+        otherCurrencies.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.code;
+            opt.innerText = item.name;
+            selectEl.appendChild(opt);
+        });
     }
     
     if (includeUnidades) {
@@ -1334,8 +1341,11 @@ function populateCurrencySelect(selectEl, currentVal = null, includeUnidades = f
         selectEl.appendChild(opt);
     }
     
-    if (prev && Array.from(selectEl.options).some(o => o.value === prev)) {
+    if (prev && Array.from(selectEl.options).some(o => !o.disabled && o.value === prev)) {
         selectEl.value = prev;
+    } else {
+        const firstValid = Array.from(selectEl.options).find(o => !o.disabled);
+        if (firstValid) selectEl.value = firstValid.value;
     }
 }
 
@@ -1568,6 +1578,12 @@ function onDebtTypeChange() {
 
     const grpInitial = document.getElementById('grp-debt-initial');
     if (grpInitial) grpInitial.style.display = isLoan ? 'none' : 'block';
+
+    const grpRate = document.getElementById('grp-debt-rate');
+    if (grpRate) grpRate.style.display = 'block';
+
+    const grpInstallment = document.getElementById('grp-debt-installment');
+    if (grpInstallment) grpInstallment.style.display = isLoan ? 'block' : 'none';
 }
 
 function saveDebt(e) {
@@ -1598,6 +1614,7 @@ function saveDebt(e) {
 }
 
 function renderCreditsPanel() {
+    onDebtTypeChange();
     const tbody = document.getElementById('debts-list-tbody');
     tbody.innerHTML = '';
     
@@ -1903,21 +1920,10 @@ function renderConfigPanel() {
         invList.appendChild(item);
     });
 
-    // Populate starting balance accounts dropdown
-    const startingAccSelect = document.getElementById('config-starting-acc');
-    if (startingAccSelect) {
-        startingAccSelect.innerHTML = '';
-        db.accounts.forEach(a => {
-            const opt = document.createElement('option');
-            opt.value = a.name;
-            opt.innerText = a.name;
-            startingAccSelect.appendChild(opt);
-        });
-    }
-
     // Populate investment assets account select
     const configInvAccSelect = document.getElementById('config-inv-acc');
     if (configInvAccSelect) {
+        const prevInvAcc = configInvAccSelect.value;
         configInvAccSelect.innerHTML = '';
         db.accounts.forEach(a => {
             const opt = document.createElement('option');
@@ -1925,18 +1931,9 @@ function renderConfigPanel() {
             opt.innerText = a.name;
             configInvAccSelect.appendChild(opt);
         });
-    }
-
-    // Populate config starting assets price dropdown
-    const startingAssetSelect = document.getElementById('config-starting-asset');
-    if (startingAssetSelect) {
-        startingAssetSelect.innerHTML = '';
-        db.investments.forEach(i => {
-            const opt = document.createElement('option');
-            opt.value = `${i.ticker}|${i.accName}`;
-            opt.innerText = `${i.ticker} (en ${i.accName})`;
-            startingAssetSelect.appendChild(opt);
-        });
+        if (prevInvAcc && Array.from(configInvAccSelect.options).some(o => o.value === prevInvAcc)) {
+            configInvAccSelect.value = prevInvAcc;
+        }
     }
 
     // Local Restore Points (Snapshots) list
@@ -2095,113 +2092,209 @@ function addCategory(e, type) {
     renderConfigPanel();
 }
 
-function editAccount(oldName) {
-    const acc = db.accounts.find(a => a.name === oldName);
+function editAccount(name) {
+    const acc = db.accounts.find(a => a.name === name);
     if (!acc) return;
     
-    const startTrans = db.transactions.find(t => t.type === 'Saldo Inicial' && t.acc === oldName);
+    const startTrans = db.transactions.find(t => t.type === 'Saldo Inicial' && t.acc === name);
     const currentStartBalance = startTrans ? Number(startTrans.amount) : 0;
     
-    const newName = prompt(`Editar nombre de la cuenta "${acc.name}":`, acc.name);
-    if (newName === null) return;
-    const trimmedName = newName.trim();
-    if (!trimmedName) {
-        alert("El nombre de la cuenta no puede estar vacío.");
-        return;
-    }
+    document.getElementById('config-acc-original-name').value = name;
+    document.getElementById('config-acc-name').value = acc.name;
+    document.getElementById('config-acc-currency').value = acc.currency;
+    document.getElementById('config-acc-initial-balance').value = currentStartBalance;
     
-    if (trimmedName !== oldName && db.accounts.some(a => a.name === trimmedName)) {
-        alert("Ya existe una cuenta con este nombre.");
-        return;
-    }
+    const btnSave = document.getElementById('btn-save-acc');
+    const btnCancel = document.getElementById('btn-cancel-acc');
+    const title = document.getElementById('title-config-acc');
     
-    const newCurrencyPrompt = prompt(`Editar divisa de la cuenta (ej: COP, USD, EUR, MXN):`, acc.currency);
-    if (newCurrencyPrompt === null) return;
-    const trimmedCurrency = newCurrencyPrompt.trim().toUpperCase() || acc.currency;
+    if (btnSave) btnSave.innerText = 'Guardar Cambios';
+    if (btnCancel) btnCancel.style.display = 'block';
+    if (title) title.innerText = `Editar Cuenta: ${acc.name}`;
     
-    const newBalanceStr = prompt(`Editar Saldo Inicial de la cuenta (${trimmedCurrency}):`, currentStartBalance);
-    if (newBalanceStr === null) return;
-    const newBalance = Number(newBalanceStr) || 0;
+    document.getElementById('form-config-acc').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cancelAccountEdit() {
+    document.getElementById('config-acc-original-name').value = '';
+    document.getElementById('form-config-acc').reset();
     
-    // 1. Update Account object
-    acc.name = trimmedName;
-    acc.currency = trimmedCurrency;
+    const btnSave = document.getElementById('btn-save-acc');
+    const btnCancel = document.getElementById('btn-cancel-acc');
+    const title = document.getElementById('title-config-acc');
     
-    // 2. Cascade name change across transactions & investments
-    if (trimmedName !== oldName) {
-        db.transactions.forEach(t => {
-            if (t.acc === oldName) t.acc = trimmedName;
-            if (t.cat === oldName && t.type === 'Transferencia') t.cat = trimmedName;
-        });
-        db.investments.forEach(inv => {
-            if (inv.accName === oldName) inv.accName = trimmedName;
-        });
-    }
-    
-    // 3. Update starting balance transaction
-    if (startTrans) {
-        startTrans.acc = trimmedName;
-        startTrans.amount = newBalance;
-        startTrans.currency = trimmedCurrency;
+    if (btnSave) btnSave.innerText = 'Guardar Cuenta';
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (title) title.innerText = 'Cuentas y Saldos Iniciales';
+}
+
+function saveAccountForm(e) {
+    e.preventDefault();
+    const originalName = document.getElementById('config-acc-original-name').value;
+    const name = document.getElementById('config-acc-name').value.trim();
+    const currency = document.getElementById('config-acc-currency').value;
+    const initialBalance = Number(document.getElementById('config-acc-initial-balance').value) || 0;
+
+    if (!name) return;
+
+    if (originalName) {
+        // Editing existing account
+        const acc = db.accounts.find(a => a.name === originalName);
+        if (!acc) return;
+
+        if (name !== originalName && db.accounts.some(a => a.name === name)) {
+            alert("Ya existe una cuenta con este nombre.");
+            return;
+        }
+
+        acc.name = name;
+        acc.currency = currency;
+
+        // Update name references across transactions & investments
+        if (name !== originalName) {
+            db.transactions.forEach(t => {
+                if (t.acc === originalName) t.acc = name;
+                if (t.cat === originalName && t.type === 'Transferencia') t.cat = name;
+            });
+            db.investments.forEach(inv => {
+                if (inv.accName === originalName) inv.accName = name;
+            });
+        }
+
+        // Update starting balance transaction
+        const startTrans = db.transactions.find(t => t.type === 'Saldo Inicial' && t.acc === (name !== originalName ? name : originalName));
+        if (startTrans) {
+            startTrans.acc = name;
+            startTrans.amount = initialBalance;
+            startTrans.currency = currency;
+        } else if (initialBalance !== 0) {
+            db.transactions.unshift({
+                id: String(Date.now()),
+                date: new Date().toISOString().slice(0, 10),
+                acc: name,
+                type: 'Saldo Inicial',
+                cat: 'Saldo Inicial',
+                amount: initialBalance,
+                currency: currency,
+                note: 'Saldo Inicial'
+            });
+        }
+
+        cancelAccountEdit();
+        saveDatabase();
+        initApp();
+        showToast("💾 Cuenta actualizada correctamente.", "info");
     } else {
-        db.transactions.unshift({
-            id: String(Date.now()),
-            date: new Date().toISOString().slice(0, 10),
-            acc: trimmedName,
-            type: 'Saldo Inicial',
-            cat: 'Saldo Inicial',
-            amount: newBalance,
-            currency: trimmedCurrency,
-            note: 'Saldo Inicial Ajustado'
-        });
+        // Adding new account
+        if (db.accounts.some(a => a.name === name)) {
+            alert("Ya existe una cuenta con este nombre.");
+            return;
+        }
+
+        db.accounts.push({ name, currency });
+
+        if (initialBalance !== 0) {
+            db.transactions.unshift({
+                id: String(Date.now()),
+                date: new Date().toISOString().slice(0, 10),
+                acc: name,
+                type: 'Saldo Inicial',
+                cat: 'Saldo Inicial',
+                amount: initialBalance,
+                currency: currency,
+                note: 'Saldo Inicial'
+            });
+        }
+
+        cancelAccountEdit();
+        saveDatabase();
+        initApp();
+        showToast("💾 Nueva cuenta creada correctamente.", "info");
     }
-    
-    saveDatabase();
-    initApp();
-    showToast("💾 Cuenta y saldo inicial actualizados correctamente.", "info");
 }
 
 function editInvestment(ticker, accName) {
     const inv = db.investments.find(i => i.ticker === ticker && i.accName === accName);
     if (!inv) return;
-    
-    const newPriceStr = prompt(`Editar Precio por Unidad ($ USD) para ${inv.ticker} (${inv.accName}):`, inv.unitPrice || 0);
-    if (newPriceStr === null) return;
-    const newPrice = Number(newPriceStr) || 0;
-    
-    inv.unitPrice = newPrice;
-    
-    db.transactions.forEach(t => {
-        if (t.type && t.type.startsWith('Inversión') && t.cat === ticker && t.acc === accName) {
-            if (t.currency === 'Unidades' && (!t.price || t.price === 0)) {
-                t.price = newPrice;
-            }
-        }
-    });
-    
-    saveDatabase();
-    initApp();
-    showToast("💾 Precio del activo actualizado correctamente.", "info");
+
+    document.getElementById('config-inv-original-id').value = `${ticker}|${accName}`;
+    document.getElementById('config-inv-acc').value = inv.accName;
+    document.getElementById('config-inv-ticker').value = inv.ticker;
+    document.getElementById('config-inv-price').value = inv.unitPrice || 0;
+
+    const btnSave = document.getElementById('btn-save-inv');
+    const btnCancel = document.getElementById('btn-cancel-inv');
+    const title = document.getElementById('title-config-inv');
+
+    if (btnSave) btnSave.innerText = 'Guardar Cambios';
+    if (btnCancel) btnCancel.style.display = 'block';
+    if (title) title.innerText = `Editar Activo: ${inv.ticker} (${inv.accName})`;
+
+    document.getElementById('form-config-inv').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-function addInvestmentPlatform(e) {
+function cancelInvestmentEdit() {
+    document.getElementById('config-inv-original-id').value = '';
+    document.getElementById('form-config-inv').reset();
+
+    const btnSave = document.getElementById('btn-save-inv');
+    const btnCancel = document.getElementById('btn-cancel-inv');
+    const title = document.getElementById('title-config-inv');
+
+    if (btnSave) btnSave.innerText = 'Guardar Activo';
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (title) title.innerText = 'Plataformas de Inversión y Activos';
+}
+
+function saveInvestmentForm(e) {
     e.preventDefault();
+    const originalKey = document.getElementById('config-inv-original-id').value;
     const accName = document.getElementById('config-inv-acc').value;
     const ticker = document.getElementById('config-inv-ticker').value.toUpperCase().trim();
+    const price = Number(document.getElementById('config-inv-price').value) || 0;
 
     if (!accName || !ticker) return;
 
-    if (db.investments.some(i => i.ticker === ticker && i.accName === accName)) {
-        alert("Ya existe este activo en esta cuenta.");
-        return;
-    }
+    if (originalKey) {
+        const [oldTicker, oldAccName] = originalKey.split('|');
+        const inv = db.investments.find(i => i.ticker === oldTicker && i.accName === oldAccName);
+        if (!inv) return;
 
-    db.investments.push({ ticker, accName, unitPrice: 0 });
-    saveDatabase();
-    document.getElementById('config-inv-ticker').value = '';
-    renderConfigPanel();
-    calculateAndRenderDashboard();
-    showToast("💾 Activo de inversión añadido correctamente.", "info");
+        if ((ticker !== oldTicker || accName !== oldAccName) && db.investments.some(i => i.ticker === ticker && i.accName === accName)) {
+            alert("Ya existe este activo en esta cuenta.");
+            return;
+        }
+
+        inv.ticker = ticker;
+        inv.accName = accName;
+        inv.unitPrice = price;
+
+        // Cascade updates to investment transactions
+        if (ticker !== oldTicker || accName !== oldAccName) {
+            db.transactions.forEach(t => {
+                if (t.type && t.type.startsWith('Inversión') && t.cat === oldTicker && t.acc === oldAccName) {
+                    t.cat = ticker;
+                    t.acc = accName;
+                }
+            });
+        }
+
+        cancelInvestmentEdit();
+        saveDatabase();
+        initApp();
+        showToast("💾 Activo de inversión actualizado correctamente.", "info");
+    } else {
+        if (db.investments.some(i => i.ticker === ticker && i.accName === accName)) {
+            alert("Ya existe este activo en esta cuenta.");
+            return;
+        }
+
+        db.investments.push({ ticker, accName, unitPrice: price });
+        cancelInvestmentEdit();
+        saveDatabase();
+        initApp();
+        showToast("💾 Activo de inversión añadido correctamente.", "info");
+    }
 }
 
 function deleteConfigItem(type, identifier, extraIdentifier) {
