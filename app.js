@@ -604,16 +604,32 @@ async function syncWithGoogleDrive() {
             const localLastUpdated = db.lastUpdated || 0;
             const cloudLastUpdated = cloudDb.lastUpdated || 0;
             
-            // Safeguard: If local is clean/empty, we always pull from cloud.
-            const isLocalClean = (!db.transactions || db.transactions.length === 0) && (!db.accounts || db.accounts.length === 0);
+            const isLocalHasData = (db.transactions && db.transactions.length > 0) || (db.accounts && db.accounts.length > 0);
+            const isCloudHasData = (cloudDb.transactions && cloudDb.transactions.length > 0) || (cloudDb.accounts && cloudDb.accounts.length > 0);
             
-            if (cloudLastUpdated > localLastUpdated || isLocalClean) {
+            if (!isLocalHasData && isCloudHasData) {
+                // Local is clean, Cloud has data -> Pull from Cloud
+                db = cloudDb;
+                localStorage.setItem('control_finanzas_db', JSON.stringify(db));
+                setLastSyncedModifiedTime(cloudModifiedTime);
+                refreshAllAppPanels();
+                showToast("📥 Datos sincronizados desde Google Drive.", "success");
+            } else if (isLocalHasData && !isCloudHasData) {
+                // Local has data, Cloud is clean -> Push Local data to Cloud
+                const uploadRes = await uploadDbFileToDrive(fileId);
+                if (uploadRes && uploadRes.modifiedTime) {
+                    setLastSyncedModifiedTime(uploadRes.modifiedTime);
+                }
+                showToast("📤 Datos locales respaldados en Google Drive.", "success");
+            } else if (cloudLastUpdated > localLastUpdated) {
+                // Both have data, Cloud is newer -> Pull from Cloud
                 db = cloudDb;
                 localStorage.setItem('control_finanzas_db', JSON.stringify(db));
                 setLastSyncedModifiedTime(cloudModifiedTime);
                 refreshAllAppPanels();
                 showToast("📥 Datos sincronizados desde Google Drive.", "success");
             } else if (localLastUpdated > cloudLastUpdated) {
+                // Both have data, Local is newer -> Push to Cloud
                 const uploadRes = await uploadDbFileToDrive(fileId);
                 if (uploadRes && uploadRes.modifiedTime) {
                     setLastSyncedModifiedTime(uploadRes.modifiedTime);
