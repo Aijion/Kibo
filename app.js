@@ -147,13 +147,28 @@ function loadDatabase() {
             migrated = true;
         }
 
-        // Migration: Repair existing transactions with old currency/category format
+        // Migration: Repair existing transactions with old currency/category format or undefined description
         if (db.transactions) {
             db.transactions.forEach(t => {
                 if (t.type && t.type.startsWith('Inversión') && t.currency && t.currency.endsWith('(Activo)')) {
                     const ticker = t.currency.split(' ')[0];
                     t.cat = ticker;
                     t.currency = 'Unidades';
+                    migrated = true;
+                }
+                if (!t.desc || t.desc === 'undefined' || String(t.desc).startsWith('undefined')) {
+                    t.desc = `Saldo Inicial ${t.cat || ''}`.trim();
+                    migrated = true;
+                }
+            });
+        }
+
+        // Migration: Ensure investment objects store initialQty directly
+        if (db.investments) {
+            db.investments.forEach(inv => {
+                if (inv.initialQty === undefined) {
+                    const startInvTrans = db.transactions ? db.transactions.find(t => t.type === 'Inversión (Depósito)' && t.cat === inv.ticker && t.acc === inv.accName && (t.note === 'Saldo Inicial de Activo' || String(t.desc).startsWith('Saldo Inicial'))) : null;
+                    inv.initialQty = startInvTrans ? Number(startInvTrans.amount) || 0 : 0;
                     migrated = true;
                 }
             });
@@ -898,23 +913,37 @@ function getAccountBalances() {
 
         // Account Balance Adjustments
         if (balances[t.acc]) {
-            let amtVal = 0;
-            // If the transaction is an investment logged in Unidades, calculate cost based on asset's price
-            if (t.type && t.type.startsWith('Inversión') && t.currency === 'Unidades') {
-                const ticker = t.cat;
-                const asset = db.investments.find(inv => inv.ticker === ticker && inv.accName === t.acc);
-                const priceUSD = t.price || ((ticker === 'BTC' && cryptoPrices.btc) ? cryptoPrices.btc : ((ticker === 'ETH' && cryptoPrices.eth) ? cryptoPrices.eth : (asset ? asset.unitPrice : 0)));
-                // Cost in account's currency
-                amtVal = convertCurrency(amtOriginal * priceUSD, 'USD', balances[t.acc].currency);
+            // Exclude initial asset holdings from deducting liquid cash balance
+            if (t.note === 'Saldo Inicial de Activo') {
+                // Initial asset units do not deduct liquid cash
             } else {
-                amtVal = convertCurrency(amtOriginal, t.currency, balances[t.acc].currency);
-            }
+                let amtVal = 0;
+                // If the transaction is an investment logged in Unidades, calculate cost based on asset's price
+                if (t.type && t.type.startsWith('Inversión') && t.currency === 'Unidades') {
+                    const ticker = t.cat;
+                    const asset = db.investments.find(inv => inv.ticker === ticker && inv.accName === t.acc);
+                    const priceCurr = asset ? (asset.currency || 'USD') : 'USD';
+                    let priceUSD = 0;
+                    if (ticker === 'BTC' && cryptoPrices.btc) {
+                        priceUSD = cryptoPrices.btc;
+                    } else if (ticker === 'ETH' && cryptoPrices.eth) {
+                        priceUSD = cryptoPrices.eth;
+                    } else {
+                        const rawPrice = t.price || (asset ? asset.unitPrice : 0);
+                        priceUSD = (priceCurr === 'USD' || priceCurr === 'Unidades') ? rawPrice : convertCurrency(rawPrice, priceCurr, 'USD');
+                    }
+                    // Cost in account's currency
+                    amtVal = convertCurrency(amtOriginal * priceUSD, 'USD', balances[t.acc].currency);
+                } else {
+                    amtVal = convertCurrency(amtOriginal, t.currency, balances[t.acc].currency);
+                }
 
-            if (t.type === 'Saldo Inicial' || t.type.startsWith('Ingreso') || t.type === 'Inversión (Retiro)') {
-                balances[t.acc].current += amtVal;
-            } else {
-                // Gasto*, Inversión (Depósito), Crédito (Pago), Transferencia
-                balances[t.acc].current -= amtVal;
+                if (t.type === 'Saldo Inicial' || t.type.startsWith('Ingreso') || t.type === 'Inversión (Retiro)') {
+                    balances[t.acc].current += amtVal;
+                } else {
+                    // Gasto*, Inversión (Depósito), Crédito (Pago), Transferencia
+                    balances[t.acc].current -= amtVal;
+                }
             }
         }
 
@@ -983,31 +1012,66 @@ function getLoanBalances() {
     return loanBalances;
 }
 
+let assetMarketPrices = {
+    'BTC': 65000,
+    'ETH': 3400,
+    'AAPL': 220,
+    'ECOPETROL': 2500,
+    'SPY': 540,
+    'TSLA': 250,
+    'NVDA': 120,
+    'MSFT': 440,
+    'AMZN': 185,
+    'GOOGL': 175
+};
+
+function getAssetMarketPriceUSD(ticker) {
+    if (!ticker) return 100;
+    const t = ticker.toUpperCase().trim();
+    if (t === 'BTC' && cryptoPrices.btc) return cryptoPrices.btc;
+    if (t === 'ETH' && cryptoPrices.eth) return cryptoPrices.eth;
+    if (assetMarketPrices[t]) {
+        if (t === 'ECOPETROL') {
+            return convertCurrency(2500, 'COP', 'USD');
+        }
+        return assetMarketPrices[t];
+    }
+    return 100; // Fallback market benchmark price
+}
+
 function getInvestmentsData() {
     let list = [];
     if (!db.investments) return list;
     db.investments.forEach(inv => {
-        let qty = 0;
+        let qty = Number(inv.initialQty || 0);
         let deposits = 0;
         let withdrawals = 0;
 
-        const priceUSD = (inv.ticker === 'BTC' && cryptoPrices.btc) ? cryptoPrices.btc : ((inv.ticker === 'ETH' && cryptoPrices.eth) ? cryptoPrices.eth : inv.unitPrice);
+        const unitPriceUSD = getAssetMarketPriceUSD(inv.ticker);
+
+        // Calculate initial cost of starting units if inv.initialQty > 0
+        if (qty > 0) {
+            deposits += convertCurrency(qty * unitPriceUSD, 'USD', 'COP');
+        }
 
         db.transactions.forEach(t => {
             if (t.acc === inv.accName && t.cat === inv.ticker) {
+                // If starting balance transaction for asset exists and we already initialized qty from inv.initialQty, skip to prevent double counting
+                if ((t.note === 'Saldo Inicial de Activo' || String(t.desc).startsWith('Saldo Inicial')) && Number(inv.initialQty) > 0) {
+                    return;
+                }
+
                 const amt = Number(t.amount);
                 let tQty = 0;
                 let tCostCOP = 0;
 
                 if (t.currency === 'Unidades') {
                     tQty = amt;
-                    const purchasePrice = t.price || priceUSD;
-                    tCostCOP = convertCurrency(amt * purchasePrice, 'USD', 'COP');
+                    tCostCOP = convertCurrency(amt * unitPriceUSD, 'USD', 'COP');
                 } else {
                     // Standard cash purchase: amount is in a standard currency
                     const costUSD = convertCurrency(amt, t.currency, 'USD');
-                    const purchasePrice = t.price || priceUSD;
-                    tQty = purchasePrice > 0 ? (costUSD / purchasePrice) : 0;
+                    tQty = unitPriceUSD > 0 ? (costUSD / unitPriceUSD) : 0;
                     tCostCOP = convertCurrency(amt, t.currency, 'COP');
                 }
 
@@ -1022,15 +1086,19 @@ function getInvestmentsData() {
         });
 
         const netBalance = deposits - withdrawals;
-        const liveValuation = convertCurrency(qty * priceUSD, 'USD', 'COP');
+        const liveValuation = convertCurrency(qty * unitPriceUSD, 'USD', 'COP');
         const yieldVal = liveValuation - netBalance;
         const roi = netBalance === 0 ? 0 : (yieldVal / netBalance) * 100;
+
+        const isCOPAsset = inv.ticker.toUpperCase() === 'ECOPETROL';
 
         list.push({
             ticker: inv.ticker,
             accName: inv.accName,
             qty: qty,
-            unitPrice: priceUSD,
+            initialQty: inv.initialQty || 0,
+            unitPrice: isCOPAsset ? 2500 : unitPriceUSD,
+            currency: isCOPAsset ? 'COP' : 'USD',
             netBalance: netBalance,
             currentValue: liveValuation,
             yieldVal: yieldVal,
@@ -1161,9 +1229,18 @@ function calculateAndRenderDashboard() {
         const yieldPrimary = convertCurrency(inv.yieldVal, 'COP', primaryCurrency);
         const displayLabel = `${inv.ticker} (${inv.accName})`;
         
+        const priceFmt = inv.currency === 'COP' 
+            ? `$${Math.round(inv.unitPrice).toLocaleString('es-CO')} COP` 
+            : `$${inv.unitPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+            
+        const subtitleText = `Precio Mercado: ${priceFmt}`;
+
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td><strong>${displayLabel}</strong></td>
+            <td>
+                <strong>${displayLabel}</strong><br>
+                <span style="font-size:11px; color:var(--text-secondary);">${subtitleText}</span>
+            </td>
             <td class="text-right">${inv.qty.toLocaleString()} u.</td>
             <td class="text-right">
                 ${primaryCurrency === 'COP' ? '$' + Math.round(costPrimary).toLocaleString('es-CO') : '$' + costPrimary.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${primaryCurrency}
@@ -1514,7 +1591,8 @@ function renderTransactionsList() {
     
     sorted.forEach(t => {
         if (t.type === 'Saldo Inicial') return;
-        if (searchVal && !t.desc.toLowerCase().includes(searchVal)) return;
+        const displayDesc = t.desc || t.note || (t.type.startsWith('Inversión') ? `Inversión ${t.cat}` : t.cat) || 'Movimiento';
+        if (searchVal && !displayDesc.toLowerCase().includes(searchVal)) return;
 
         const row = document.createElement('tr');
         const sign = t.type.startsWith('Gasto') || t.type === 'Inversión (Depósito)' || t.type === 'Crédito (Pago)' ? '-' : '+';
@@ -1523,7 +1601,7 @@ function renderTransactionsList() {
         row.innerHTML = `
             <td>${t.date.split('-').reverse().join('/')}</td>
             <td>
-                <strong>${t.desc}</strong><br>
+                <strong>${displayDesc}</strong><br>
                 <span style="font-size:11px; color:var(--text-secondary);">${t.cat}</span>
             </td>
             <td>
@@ -1911,7 +1989,7 @@ function renderConfigPanel() {
         const item = document.createElement('div');
         item.className = 'config-item';
         item.innerHTML = `
-            <span><strong>${i.ticker}</strong> (en ${i.accName}) - Precio por Unidad: $${i.unitPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD</span>
+            <span><strong>${i.ticker}</strong> (en ${i.accName}) - Unidades Poseídas: <strong>${i.initialQty || 0} u.</strong></span>
             <div style="display:flex; gap:6px;">
                 <button class="btn-secondary" style="padding:2px 8px; font-size:11px;" onclick="editInvestment('${i.ticker}', '${i.accName}')">Editar</button>
                 <button class="config-btn-delete" onclick="deleteConfigItem('investment', '${i.ticker}', '${i.accName}')">Eliminar</button>
@@ -1934,6 +2012,13 @@ function renderConfigPanel() {
         if (prevInvAcc && Array.from(configInvAccSelect.options).some(o => o.value === prevInvAcc)) {
             configInvAccSelect.value = prevInvAcc;
         }
+    }
+
+    // Populate investment currency select (defaults to Unidades)
+    const configInvCurrSelect = document.getElementById('config-inv-currency');
+    if (configInvCurrSelect) {
+        const currentVal = configInvCurrSelect.value || 'Unidades';
+        populateCurrencySelect(configInvCurrSelect, currentVal, true, true);
     }
 
     // Local Restore Points (Snapshots) list
@@ -2220,7 +2305,12 @@ function editInvestment(ticker, accName) {
     document.getElementById('config-inv-original-id').value = `${ticker}|${accName}`;
     document.getElementById('config-inv-acc').value = inv.accName;
     document.getElementById('config-inv-ticker').value = inv.ticker;
-    document.getElementById('config-inv-price').value = inv.unitPrice || 0;
+
+    const startInvTrans = db.transactions.find(t => t.type === 'Inversión (Depósito)' && t.cat === ticker && t.acc === accName && (t.note === 'Saldo Inicial de Activo' || String(t.desc).startsWith('Saldo Inicial')));
+    const initialQtyInput = document.getElementById('config-inv-initial-qty');
+    if (initialQtyInput) {
+        initialQtyInput.value = inv.initialQty !== undefined ? inv.initialQty : (startInvTrans ? Number(startInvTrans.amount) : 0);
+    }
 
     const btnSave = document.getElementById('btn-save-inv');
     const btnCancel = document.getElementById('btn-cancel-inv');
@@ -2237,6 +2327,9 @@ function cancelInvestmentEdit() {
     document.getElementById('config-inv-original-id').value = '';
     document.getElementById('form-config-inv').reset();
 
+    const initialQtyInput = document.getElementById('config-inv-initial-qty');
+    if (initialQtyInput) initialQtyInput.value = '';
+
     const btnSave = document.getElementById('btn-save-inv');
     const btnCancel = document.getElementById('btn-cancel-inv');
     const title = document.getElementById('title-config-inv');
@@ -2251,7 +2344,7 @@ function saveInvestmentForm(e) {
     const originalKey = document.getElementById('config-inv-original-id').value;
     const accName = document.getElementById('config-inv-acc').value;
     const ticker = document.getElementById('config-inv-ticker').value.toUpperCase().trim();
-    const price = Number(document.getElementById('config-inv-price').value) || 0;
+    const initialQty = Number(document.getElementById('config-inv-initial-qty')?.value) || 0;
 
     if (!accName || !ticker) return;
 
@@ -2267,7 +2360,7 @@ function saveInvestmentForm(e) {
 
         inv.ticker = ticker;
         inv.accName = accName;
-        inv.unitPrice = price;
+        inv.initialQty = initialQty;
 
         // Cascade updates to investment transactions
         if (ticker !== oldTicker || accName !== oldAccName) {
@@ -2276,6 +2369,35 @@ function saveInvestmentForm(e) {
                     t.cat = ticker;
                     t.acc = accName;
                 }
+            });
+        }
+
+        // Update or insert starting units transaction
+        const targetTicker = ticker;
+        const targetAcc = accName;
+        const startInvTrans = db.transactions.find(t => t.type === 'Inversión (Depósito)' && (t.cat === targetTicker || t.cat === oldTicker) && (t.acc === targetAcc || t.acc === oldAccName) && (t.note === 'Saldo Inicial de Activo' || String(t.desc).startsWith('Saldo Inicial')));
+        
+        if (startInvTrans) {
+            if (initialQty > 0) {
+                startInvTrans.cat = targetTicker;
+                startInvTrans.acc = targetAcc;
+                startInvTrans.amount = initialQty;
+                startInvTrans.currency = 'Unidades';
+                startInvTrans.desc = `Saldo Inicial ${targetTicker}`;
+            } else {
+                db.transactions = db.transactions.filter(t => t.id !== startInvTrans.id);
+            }
+        } else if (initialQty > 0) {
+            db.transactions.unshift({
+                id: String(Date.now()),
+                date: new Date().toISOString().slice(0, 10),
+                acc: targetAcc,
+                type: 'Inversión (Depósito)',
+                cat: targetTicker,
+                amount: initialQty,
+                currency: 'Unidades',
+                desc: `Saldo Inicial ${targetTicker}`,
+                note: 'Saldo Inicial de Activo'
             });
         }
 
@@ -2289,7 +2411,26 @@ function saveInvestmentForm(e) {
             return;
         }
 
-        db.investments.push({ ticker, accName, unitPrice: price });
+        db.investments.push({
+            ticker,
+            accName,
+            initialQty
+        });
+
+        if (initialQty > 0) {
+            db.transactions.unshift({
+                id: String(Date.now()),
+                date: new Date().toISOString().slice(0, 10),
+                acc: accName,
+                type: 'Inversión (Depósito)',
+                cat: ticker,
+                amount: initialQty,
+                currency: 'Unidades',
+                desc: `Saldo Inicial ${ticker}`,
+                note: 'Saldo Inicial de Activo'
+            });
+        }
+
         cancelInvestmentEdit();
         saveDatabase();
         initApp();
